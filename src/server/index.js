@@ -46,4 +46,5 @@ app.get('/api/history', async (_req, res) => {
     res.json(items.map(x => ({ createdAt: x.createdAt, input: x.input, clean_price: x.result?.clean_price, dirty_price: x.result?.dirty_price })));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+app.use(express.static(path.join(__dirname, '..', '..', 'dist')));
 app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
