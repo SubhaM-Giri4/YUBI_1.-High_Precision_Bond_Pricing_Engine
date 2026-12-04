@@ -37,20 +37,47 @@ if (process.env.MONGO_URI) {
     .catch((e) => console.error('MongoDB unavailable; keeping this run in memory:', e.message));
 }
 
+let activeWorker;
 function runEngine(payload) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(PYTHON, [path.join(__dirname, '..', 'engine', 'price.py')], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = ''; let err = '';
-    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (d) => out += d); child.stderr.on('data', (d) => err += d);
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code !== 0) return reject(new Error(err || `Python exited ${code}`));
-      try { resolve(JSON.parse(out)); } catch { reject(new Error('Engine returned invalid JSON')); }
+  if (!activeWorker) {
+    const child = spawn(PYTHON, [path.join(__dirname, '..', 'engine', 'price.py'), '--worker'], {stdio:['pipe','pipe','inherit']});
+    const worker = {child, pending:[]};
+    activeWorker = worker;
+    function fail() {
+      if (activeWorker === worker) activeWorker = undefined;
+      for (const request of worker.pending.splice(0)) request.reject(new Error('Pricing worker unavailable'));
+      child.kill();
+    }
+    child.on('error', fail);
+    child.on('close', fail);
+    child.stdin.on('error', fail);
+    require('node:readline').createInterface({input:child.stdout}).on('line', line => {
+      let reply;
+      try { reply = JSON.parse(line); } catch { fail(); return; }
+      const request = worker.pending.shift();
+      if (!request) return;
+      if (reply.error) request.reject(new Error(reply.error));
+      else request.resolve(reply.value);
     });
-    child.stdin.end(JSON.stringify(payload));
+  }
+  const worker = activeWorker;
+  if (worker.pending.length >= 128) return Promise.reject(new Error('Pricing queue full'));
+  return new Promise((resolve,reject) => {
+    worker.pending.push({resolve,reject});
+    worker.child.stdin.write(JSON.stringify(payload) + '\n');
   });
 }
+
+app.post('/api/price/batch', async (req,res) => {
+  const bonds = req.body?.bonds;
+  if (!Array.isArray(bonds) || !bonds.length || bonds.length > 32)
+    return res.status(400).json({error:'Supply 1 to 32 bonds'});
+  try {
+    const results = [];
+    for (const bond of bonds) results.push(await runEngine(bond));
+    res.json({results});
+  } catch (e) { res.status(e.message === 'Pricing queue full' ? 503 : 400).json({error:e.message}); }
+});
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, persistence: collection ? 'mongo' : 'memory' }));
 app.post('/api/price', async (req, res) => {
@@ -69,4 +96,6 @@ app.get('/api/history', async (_req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.use(express.static(path.join(__dirname, '..', '..', 'dist')));
-module.exports = app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`API listening on http://localhost:${server.address().port}`));
+server.on('close', () => activeWorker?.child.kill());
+module.exports = server;
