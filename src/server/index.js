@@ -69,4 +69,4 @@ app.get('/api/history', async (_req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.use(express.static(path.join(__dirname, '..', '..', 'dist')));
-app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
+module.exports = app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
