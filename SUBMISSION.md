@@ -3,7 +3,7 @@
 **Candidate Name:** Subham Kumar Giri  
 **Institution & Roll Identifier:** Vellore Institute of Technology, Vellore | 23BCB0088  
 **GitHub Repository Link:** [Bond Pricing Engine](https://github.com/SubhaM-Giri4/YUBI_1.-High_Precision_Bond_Pricing_Engine)  
-**Target Commit Hash:** [14fcd27533d2761bf11ec9f3912df9dac039479d](https://github.com/SubhaM-Giri4/YUBI_1.-High_Precision_Bond_Pricing_Engine/commit/14fcd27533d2761bf11ec9f3912df9dac039479d) (tested application source; the following commit adds only this report)
+**Target Commit Hash:** [36a08ed5a5160d8285df5e54e9f3e32ae88edc56](https://github.com/SubhaM-Giri4/YUBI_1.-High_Precision_Bond_Pricing_Engine/commit/36a08ed5a5160d8285df5e54e9f3e32ae88edc56) (tested application source; the following commit adds only this report)
 
 ## 1. Problem Definition
 
@@ -25,16 +25,16 @@ Three day counting rules are supported: ACT/ACT ISDA, ACT/365F and US 30/360. Th
 
 ## 5. Invariants, Concurrency and Edge Conditions
 
-The engine counts only payments after settlement and returns principal exactly once. On a coupon date, accrued interest is zero. If coupon rate and yield also match, the price is 100. Seven automated tests passed, covering these checks, the effect of rising yield, leap years, February month end and rejection of settlement at maturity. Each request uses its own Python process, so calculations do not share working data.
+The engine counts only payments after settlement and returns principal exactly once. On a coupon date, accrued interest is zero. If coupon rate and yield also match, the price is 100. Displayed clean price is rounded dirty price less rounded accrued interest. Eleven tests cover the original invariants, a reference bond, invalid inputs, risk measures and 160 seeded cases checked twice. HTTP checks cover single and batch pricing.
 
 ## 6. Empirical Benchmarks and Performance Metrics
 
-On an AMD Ryzen 5 3550H running Windows build 26300, Node.js 22.14.0 and Python 3.13.1, the sample above was priced five times to warm up, then 50 times in sequence. Every run returned 102.60. Median time was **182 ms**; the 95th and 99th percentiles were **210 ms** and **214 ms**. Throughput was **5.88 valuations per second**. Times include starting Python for each request but exclude HTTP, browser and database work.
+On an AMD Ryzen 5 3550H, Windows build 26300, Node.js 22.14.0 and Python 3.13.1, the HTTP test priced the sample above 50 times sequentially after five warmups. Median latency was 4.19 ms, p95 was 6.01 ms and p99 was 8.66 ms. Throughput was 225.39 valuations per second over localhost with in-memory history. This measures one warm workload, not peak throughput.
 
 ## 7. Tradeoffs and Scalability Limits
 
-A fresh Python process keeps each calculation independent but adds startup time. At ten times the workload, the first change to test would be reusing a small pool of Python workers and limiting the number of waiting requests. The current engine does not adjust payment dates for holidays or support irregular coupons.
+Express sends requests to one persistent Python worker. Up to 128 requests can wait on the worker; batches accept at most 32 bonds. This avoids starting Python for every bond but CPU work is still serial. At ten times the workload, test a bounded worker pool with mixed maturities. Dates are unadjusted; holidays and irregular coupons are outside this model.
 
 ## 8. AI Assistance Audit Log
 
-OpenAI Codex helped check sample inputs and pricing calculations and documentation. An early calculation used calendar year fractions directly as coupon periods. Those periods can have different lengths, causing a bond priced on a coupon date to miss 100 even when coupon and yield match. The corrected calculation counts whole coupon periods and adjusts only for the part already elapsed. A test checks this case. The local assistant uses GPT OSS 20B through Groq for explanations only.
+Claude provided review feedback on rounding, validation and throughput. OpenAI Codex helped check sample inputs and pricing calculations and documentation. An early calculation used calendar year fractions directly as coupon periods. Those periods can have different lengths, causing a bond priced on a coupon date to miss 100 even when coupon and yield match. The corrected calculation counts whole coupon periods and adjusts only for the part already elapsed. A test checks this case. The local assistant uses GPT OSS 20B through Groq for explanations only.

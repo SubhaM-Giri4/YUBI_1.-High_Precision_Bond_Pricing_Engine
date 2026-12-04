@@ -29,5 +29,11 @@ Face value is 100. Supported coupon frequencies are annual, semiannual, quarterl
 
 ## Verification
 
+Single pricing: POST a term sheet to `/api/price`. For batch pricing, POST `{"bonds":[...]}` to `/api/price/batch` (1 to 32 term sheets). Results follow input order. A bad item fails the batch; batch requests do not write valuation history.
+
+Each result includes modified duration and convexity, computed from the discounted cash flows and expressed against a change in annual yield as a decimal. Supply optional `target_clean_price` to solve for a nominal annual yield in percent. Supported scenario bounds are 0 to 100% coupon, −10 to 100% yield and at most 100 years to maturity. Displayed clean price is reconciled to the cent; risk measures use unrounded values.
+
+Run `node tests/api.cjs` after installing dependencies for HTTP regression checks and the warm sequential benchmark. The report records the measured environment.
+
 `python -m unittest discover -s tests -v` runs the invariant and edge-case suite. Sample inputs are included in the dashboard. Benchmarks must be measured on the evaluator's machine; no performance figures are claimed here.
 
