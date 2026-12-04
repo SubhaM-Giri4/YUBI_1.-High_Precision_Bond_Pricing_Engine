@@ -1,0 +1,8 @@
+{
+  "name": "bond-pricing-engine",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": "22.14.0" },
+  "scripts": { "start": "node src/server/index.js" },
+  "dependencies": { "express": "4.21.2", "mongodb": "6.13.0" }
+}
