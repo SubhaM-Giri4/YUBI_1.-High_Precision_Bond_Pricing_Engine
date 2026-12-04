@@ -3,7 +3,29 @@ const { spawn } = require('node:child_process');
 const { MongoClient } = require('mongodb');
 const path = require('node:path');
 const app = express();
+try { process.loadEnvFile(path.join(__dirname, '..', '..', '.env')); }
+catch (e) { if (e.code !== 'ENOENT') throw e; }
 app.use(express.json({ limit: '64kb' }));
+app.post('/api/chat', async (req, res) => {
+  const {messages, valuation} = req.body || {};
+  if (!Array.isArray(messages) || !messages.length || messages.length > 7 ||
+      messages.some(m => !m || !['user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 8000))
+    return res.status(400).json({error:'Invalid conversation.'});
+  if (!process.env.GROQ_API_KEY) return res.status(503).json({error:'Set GROQ_API_KEY on the server to enable chat.'});
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method:'POST', signal:AbortSignal.timeout(25000),
+      headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({model:process.env.GROQ_MODEL || 'openai/gpt-oss-20b', max_completion_tokens:1500,
+        messages:[{role:'system',content:'Explain fixed-rate bonds briefly in the language used by the user. Use supplied engine numbers; do not invent prices. No trade recommendations.'},
+          {role:'user',content:'Current valuation data: '+JSON.stringify(valuation ?? null)},...messages.map(({role,content})=>({role,content}))]})
+    });
+    if (!response.ok) throw new Error();
+    const reply = (await response.json()).choices?.[0]?.message?.content;
+    if (!reply) throw new Error();
+    res.json({reply});
+  } catch { res.status(502).json({error:'Groq could not reply. Check the server key, model or quota and try again.'}); }
+});
 const PORT = Number(process.env.PORT || 3000);
 const PYTHON = process.env.PYTHON || 'python';
 let collection = null;
